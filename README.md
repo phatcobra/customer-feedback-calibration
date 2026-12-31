@@ -1,5 +1,7 @@
 # Customer Feedback Calibration Analyzer — V3
 
+[![CI](https://github.com/phatcobra/customer-feedback-calibration/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/phatcobra/customer-feedback-calibration/actions/workflows/ci.yml)
+
 Detects **calibration anomalies**: customer scores that are unusual
 relative to *that reviewer's own* historical scoring pattern, using
 **strict point-in-time calibration** — a review at time T sees only
@@ -51,10 +53,22 @@ python3 src/main.py --sentiment comprehend   # Amazon Comprehend (needs AWS cred
 python3 src/main.py --require-timestamps     # production contract: refuse
                                              # timestamp-less records instead of
                                              # degrading to leave-one-out
-python3 -m unittest discover -s tests -v     # 37 tests, no AWS needed
+python3 -m unittest discover -s tests -v     # 36 offline tests, 1 live test skipped
 python3 scripts/demo_forced_failure.py       # Comprehend outage demo (no AWS needed)
 RUN_AWS_INTEGRATION_TESTS=1 python3 -m unittest tests.test_comprehend_integration  # opt-in live test
 ```
+
+## Automated checks
+
+On each pull request and push to `main`, GitHub Actions checks the Python code,
+runs the offline tests and requires at least 95% coverage with branch tracking
+across `src/`. It regenerates the synthetic inputs and outputs and fails if they
+differ from the committed files. The headless Streamlit test verifies
+303 reviews and 3 anomalies.
+
+CI uses rule-based sentiment and no AWS credentials. To run the dashboard
+check locally, install the dependencies from `requirements.txt` and run
+`python scripts/check_dashboard.py` from the project root.
 
 ## Results (synthetic data, seed=42)
 
@@ -72,7 +86,7 @@ RUN_AWS_INTEGRATION_TESTS=1 python3 -m unittest tests.test_comprehend_integratio
   threshold transition proven exactly at 10 prior observations.
 - Auxiliary AWS inference proven unable to move the deterministic decision
   (forced-failure demo below).
-- 37/37 automated tests green, 0 AWS calls in the default run.
+- 36 offline tests passed. CI skips the one live AWS integration test.
 
 ## Architecture
 
@@ -149,7 +163,7 @@ exact. Real deployments can eliminate the approximation entirely with
 
 ## Test suite
 
-37 tests, 0 AWS calls in the default run:
+The default run exercises 36 offline tests and skips the AWS integration test.
 
 - `test_sentiment.py` — rule-based classifier incl. raw-count preservation
 - `test_alignment.py` — calibration policy (leave-one-out legacy path)
@@ -182,4 +196,4 @@ contextual evidence. Implemented strict temporal leakage prevention,
 insufficient-history and zero-variance handling, graceful degradation of
 auxiliary inference, batch sentiment processing, and regression tests
 proving probabilistic model output cannot alter anomaly classifications.
-Validated on 303 synthetic reviews with 37/37 automated tests passing.
+Validated on 303 synthetic reviews with 36 offline tests passing.
