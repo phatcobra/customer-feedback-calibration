@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      AWS_EC2_METADATA_DISABLED: "true"
+      RUN_AWS_INTEGRATION_TESTS: "0"
+      STREAMLIT_BROWSER_GATHER_USAGE_STATS: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install binary packages in a clean environment
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install --only-binary=:all: -r requirements-ci.txt
+          .venv/bin/python -m pip check
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+      - name: Check Python errors and application security
+        run: |
+          ruff check --select E9,F63,F7,F82 app src tests scripts
+          # The algorithms use assertions to verify internal invariants.
+          ruff check --select S --ignore S101 app src
+      - name: Run offline tests with branch coverage
+        run: coverage run --branch --source=src -m unittest discover -s tests -v
+      - name: Reproduce the published synthetic data and results
+        run: |
+          python scripts/gen_mock.py
+          coverage run --append --branch --source=src src/main.py --sentiment rules
+          coverage report --precision=2 --fail-under=95
+          git diff --exit-code --stat -- data/
+      - name: Verify the Streamlit dashboard against the synthetic results
+        run: python scripts/check_dashboard.py
